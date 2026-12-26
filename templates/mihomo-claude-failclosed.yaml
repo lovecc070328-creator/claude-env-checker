@@ -1,0 +1,95 @@
+# OpenGate Claude 专用 Mihomo (v1.19+) 链式防直连模板（公司免 TUN 推荐）
+# 用法：客户本机以非管理员模式运行 mihomo.exe -f mihomo-claude-failclosed.yaml
+# 特点：不开 TUN、不接管系统代理、零 DIRECT 回退（前置/落地故障直接 REJECT，杜绝大陆裸连）
+# 协议提醒：前置用 VLESS+Reality(443)/Hysteria2 抗封，末端落地用 SS-2022 或独享 SOCKS5，绝不套娃两层 TLS/UDP
+
+mixed-port: 17890
+allow-lan: false
+mode: rule
+ipv6: false
+
+dns:
+  enable: true
+  ipv6: false
+  enhanced-mode: fake-ip
+  fake-ip-range: 198.18.0.1/16
+  nameserver:
+    - https://1.1.1.1/dns-query#AI-Static-ISP-Group
+  nameserver-policy:
+    "geosite:anthropic": "https://1.1.1.1/dns-query#AI-Static-ISP-Group"
+
+proxies:
+  # 1. 前置主节点：美西优化线路 VPS（如 DMIT LAX.Pro / VMRack L3，VLESS+Reality 443）
+  - name: "Transit-Primary-443"
+    type: vless
+    server: YOUR_TRANSIT_1_IP_OR_DOMAIN
+    port: 443
+    uuid: "YOUR_UUID_1"
+    network: tcp
+    tls: true
+    udp: true
+    flow: xtls-rprx-vision
+    servername: www.microsoft.com
+    reality-opts:
+      public-key: "YOUR_REALITY_PUBKEY"
+      short-id: "YOUR_SHORT_ID"
+    client-fingerprint: chrome
+
+  # 2. 前置备节点：防 443 精准阻断逃生通道（另一台 VPS 或 Hysteria2 UDP / IPv6）
+  - name: "Transit-Backup-Hy2"
+    type: hysteria2
+    server: YOUR_TRANSIT_2_IP_OR_DOMAIN
+    port: 443
+    password: "YOUR_HY2_PASSWORD"
+    sni: YOUR_HY2_SNI
+    skip-cert-verify: false
+
+  # 3. 末端独享落地：一客一独享真宽带/纯净双 ISP（按实际形态二选一，通过 dialer-proxy 走前置）
+  # 形态 A：独享静态住宅 SOCKS5 代理（IPRoyal / Proxy-Seller 过筛干净段）
+  - name: "US-ISP-Exit"
+    type: socks5
+    server: YOUR_STATIC_ISP_IP
+    port: 12324
+    username: "YOUR_PROXY_USER"
+    password: "YOUR_PROXY_PASS"
+    udp: true
+    dialer-proxy: "Transit-Group"
+
+  # 形态 B：自建美国家宽 VPS 落地（如 BlossomHost / AaITR Verizon，使用轻量 SS-2022 防套娃拥塞）
+  # - name: "US-ISP-Exit"
+  #   type: ss
+  #   server: YOUR_RESIDENTIAL_VPS_IP
+  #   port: 8388
+  #   cipher: 2022-blake3-aes-128-gcm
+  #   password: "YOUR_SS2022_PASSWORD"
+  #   udp: true
+  #   dialer-proxy: "Transit-Group"
+
+proxy-groups:
+  # 前置热备组：严禁放 DIRECT，全挂直接 REJECT
+  - name: "Transit-Group"
+    type: fallback
+    url: https://www.gstatic.com/generate_204
+    interval: 120
+    proxies:
+      - "Transit-Primary-443"
+      - "Transit-Backup-Hy2"
+      - "REJECT"
+
+  # 落地组：严禁放 DIRECT，落地失联直接 REJECT（Fail-Closed）
+  - name: "AI-Static-ISP-Group"
+    type: fallback
+    url: https://api.anthropic.com/
+    interval: 120
+    proxies:
+      - "US-ISP-Exit"
+      - "REJECT"
+
+rules:
+  - DOMAIN-SUFFIX,anthropic.com,AI-Static-ISP-Group
+  - DOMAIN-SUFFIX,claude.ai,AI-Static-ISP-Group
+  - DOMAIN-SUFFIX,claude.com,AI-Static-ISP-Group
+  - DOMAIN-SUFFIX,hcaptcha.com,AI-Static-ISP-Group
+  - DOMAIN-SUFFIX,datadoghq.com,AI-Static-ISP-Group
+  # 专用端口实例兜底全部走落地（绝不回退 DIRECT）
+  - MATCH,AI-Static-ISP-Group

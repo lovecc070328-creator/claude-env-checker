@@ -1,0 +1,141 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>OpenGate Claude 独立环境验收报告</title>
+<style>
+  :root{--bg:#0b1020;--card:#131a2e;--border:#24304d;--text:#e6edf7;--muted:#93a4c3;--pass:#22c55e;--warn:#f59e0b;--fail:#ef4444;--info:#38bdf8}
+  *{box-sizing:border-box}
+  body{margin:0;background:radial-gradient(circle at top,#182342,#0b1020 55%);color:var(--text);font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;padding:24px 16px 48px}
+  .wrap{max-width:1040px;margin:0 auto}
+  .hero{border-radius:16px;padding:24px 28px;border:1px solid var(--border);background:linear-gradient(135deg,#151f38,#0f172a);display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:18px;margin-bottom:20px}
+  .hero.pass{border-color:rgba(34,197,94,.5);box-shadow:0 0 28px rgba(34,197,94,.12)}
+  .hero.warn{border-color:rgba(245,158,11,.5);box-shadow:0 0 28px rgba(245,158,11,.12)}
+  .hero.fail{border-color:rgba(239,68,68,.55);box-shadow:0 0 28px rgba(239,68,68,.15)}
+  .brand{font-size:12px;letter-spacing:.12em;text-transform:uppercase;color:var(--info);margin-bottom:6px;font-weight:700}
+  .title{font-size:26px;font-weight:800;margin:0 0 6px}
+  .desc{margin:0;color:var(--muted);font-size:14px;line-height:1.6}
+  .score-box{text-align:center;min-width:140px;padding:14px 18px;border-radius:14px;background:rgba(255,255,255,.04);border:1px solid var(--border)}
+  .score-num{font-size:40px;font-weight:900;line-height:1}
+  .pass .score-num{color:var(--pass)} .warn .score-num{color:var(--warn)} .fail .score-num{color:var(--fail)}
+  .score-sub{font-size:12px;color:var(--muted);margin-top:6px}
+  .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:12px;margin-bottom:20px}
+  .kpi{background:var(--card);border:1px solid var(--border);border-radius:12px;padding:14px 16px}
+  .kpi .k{font-size:12px;color:var(--muted);margin-bottom:4px}
+  .kpi .v{font-size:16px;font-weight:700;word-break:break-all}
+  .card{background:var(--card);border:1px solid var(--border);border-radius:14px;padding:18px 20px;margin-bottom:18px}
+  .card h2{margin:0 0 14px;font-size:16px;display:flex;align-items:center;gap:8px}
+  table{width:100%;border-collapse:collapse;font-size:13px}
+  th,td{padding:10px 8px;border-bottom:1px solid rgba(255,255,255,.07);text-align:left;vertical-align:top}
+  th{color:var(--muted);font-weight:600;font-size:12px}
+  .badge{display:inline-block;padding:2px 9px;border-radius:999px;font-size:11px;font-weight:800;letter-spacing:.04em}
+  .badge.PASS{background:rgba(34,197,94,.16);color:#4ade80;border:1px solid rgba(34,197,94,.35)}
+  .badge.WARN{background:rgba(245,158,11,.16);color:#fbbf24;border:1px solid rgba(245,158,11,.35)}
+  .badge.FAIL{background:rgba(239,68,68,.18);color:#f87171;border:1px solid rgba(239,68,68,.4)}
+  .badge.INFO{background:rgba(56,189,248,.16);color:#7dd3fc;border:1px solid rgba(56,189,248,.35)}
+  .muted{color:var(--muted);font-size:12px;margin-top:3px}
+  .adv{color:#fbbf24;font-size:12px;margin-top:4px}
+  .links{display:flex;flex-wrap:wrap;gap:10px}
+  .btn{display:inline-block;text-decoration:none;color:#fff;background:#1e293b;border:1px solid #334155;padding:9px 14px;border-radius:10px;font-size:13px;font-weight:600}
+  .btn:hover{border-color:var(--info);background:#23324c}
+  .footer{text-align:center;color:var(--muted);font-size:12px;margin-top:20px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="hero {{.VerdictClass}}">
+    <div style="flex:1;min-width:260px">
+      <div class="brand">OpenGate · Claude 独立环境 1 对 1 远控验收单 ({{.Report.ToolVersion}})</div>
+      <h1 class="title">{{.VerdictTitle}}</h1>
+      <p class="desc">{{.VerdictDesc}}</p>
+    </div>
+    <div class="score-box">
+      <div class="score-num">{{.Report.Score}}</div>
+      <div class="score-sub">通过 {{.Report.PassCount}} · 优化 {{.Report.WarnCount}} · 失败 {{.Report.FailCount}}</div>
+    </div>
+  </div>
+  <div class="grid">
+    <div class="kpi"><div class="k">出口 IPv4 / Claude 地区</div><div class="v">{{.Report.EgressIPv4}} ({{.Report.ClaudeLoc}} / {{.Report.ClaudeColo}})</div></div>
+    <div class="kpi"><div class="k">Scamalytics 风险分</div><div class="v">{{.ScamText}}</div></div>
+    <div class="kpi"><div class="k">代理与路由方式</div><div class="v">{{.Report.ProxyUsed}}</div></div>
+    <div class="kpi"><div class="k">检测时间 / 设备</div><div class="v">{{.GeneratedStr}}<div class="muted">{{.Report.Hostname}} · {{.Report.OSArch}} · {{.Report.Mode}}</div></div></div>
+  </div>
+  {{if .Advices}}
+  <div class="card" style="border-color:rgba(245,158,11,.4)">
+    <h2>待处理 / 建议优化项</h2>
+    <table>
+      <thead><tr><th style="width:80px">级别</th><th style="width:200px">检测项</th><th>处理建议</th></tr></thead>
+      <tbody>
+        {{range .Advices}}
+        <tr>
+          <td><span class="badge {{.Status}}">{{.Status}}</span></td>
+          <td><strong>{{.Name}}</strong><div class="muted">{{.Summary}}</div></td>
+          <td>{{.Advice}}</td>
+        </tr>
+        {{end}}
+      </tbody>
+    </table>
+  </div>
+  {{end}}
+
+  <div class="card">
+    <h2>一、多源 IP 情报交叉核验（对标 GitHub xykt/IPQuality）</h2>
+    <table>
+      <thead><tr><th>数据源</th><th>出口 IP</th><th>地区</th><th>城市</th><th>ASN</th><th>属性 / ISP</th><th>耗时</th></tr></thead>
+      <tbody>
+        {{range .Report.IPSources}}
+        <tr>
+          <td><strong>{{.Source}}</strong></td>
+          {{if .Error}}
+            <td colspan="6" class="muted">查询失败: {{.Error}}</td>
+          {{else}}
+            <td>{{.IP}}</td>
+            <td><strong>{{.CountryCode}}</strong></td>
+            <td>{{.City}}</td>
+            <td>{{.ASN}}</td>
+            <td>{{if .IPType}}[{{.IPType}}] {{end}}{{.ISP}}{{if .RiskInfo}}<div class="muted">{{.RiskInfo}}</div>{{end}}</td>
+            <td>{{.LatencyMs}} ms</td>
+          {{end}}
+        </tr>
+        {{end}}
+      </tbody>
+    </table>
+  </div>
+
+  <div class="card">
+    <h2>二、6 大维度逐项验收清单</h2>
+    <table>
+      <thead><tr><th style="width:145px">维度</th><th style="width:80px">结果</th><th style="width:210px">检测项</th><th>详细结果</th></tr></thead>
+      <tbody>
+        {{range .Report.Checks}}
+        <tr>
+          <td class="muted">{{.Category}}</td>
+          <td><span class="badge {{.Status}}">{{.Status}}</span></td>
+          <td><strong>{{.Name}}</strong></td>
+          <td>
+            <div>{{.Summary}}</div>
+            {{if .Detail}}<div class="muted">{{.Detail}}</div>{{end}}
+            {{if .Advice}}<div class="adv">建议：{{.Advice}}</div>{{end}}
+          </td>
+        </tr>
+        {{end}}
+      </tbody>
+    </table>
+  </div>
+
+  <div class="card">
+    <h2>三、隔离浏览器人工二次实测快捷入口（建议在独立 Chrome 窗口中打开）</h2>
+    <div class="links">
+      <a class="btn" href="https://claude.ai" target="_blank">打开 Claude.ai 官站</a>
+      <a class="btn" href="https://ip.skk.moe" target="_blank">Sukka IP 分流实测</a>
+      <a class="btn" href="https://browserleaks.com/webrtc" target="_blank">WebRTC 防泄漏检测</a>
+      <a class="btn" href="https://whoer.net" target="_blank">Whoer 综合伪装度</a>
+      <a class="btn" href="https://scamalytics.com/ip/{{.Report.EgressIPv4}}" target="_blank">Scamalytics 原页</a>
+    </div>
+  </div>
+
+  <div class="footer">OpenGate Claude 独立环境验收程序 · 仅做本地环境诊断与合规技术验收 · 报告可截图留痕确认交付</div>
+</div>
+</body>
+</html>
